@@ -1,72 +1,136 @@
 # Document Vault GraphQL API
 
-A complete, production-ready Document Vault GraphQL API built from scratch.
+A production-minded Document Vault GraphQL API built with Bun, TypeScript, GraphQL Yoga, PostgreSQL, and Prisma.
 
 ## Tech Stack
-- **Runtime**: [Bun](https://bun.sh/)
-- **Language**: [TypeScript](https://www.typescriptlang.org/) (Strict Mode)
-- **GraphQL Server**: [GraphQL Yoga](https://the-guild.dev/graphql/yoga-server) (Schema-first approach)
-- **Database**: [PostgreSQL 16](https://www.postgresql.org/) (via Docker Compose)
-- **ORM**: [Prisma](https://www.prisma.io/)
+
+* **Runtime:** [Bun](https://bun.sh/)
+* **Language:** [TypeScript](https://www.typescriptlang.org/) (Strict Mode)
+* **GraphQL Server:** [GraphQL Yoga](https://the-guild.dev/graphql/yoga-server) (Schema-first approach)
+* **Database:** [PostgreSQL 16](https://www.postgresql.org/) (via Docker Compose)
+* **ORM:** [Prisma](https://www.prisma.io/)
 
 ---
 
 ## Getting Started
 
 ### Prerequisites
-- Docker & Docker Compose
-- Bun (or Node.js/npm)
+
+* Docker & Docker Compose
+* Bun (or Node.js/npm)
 
 ### Quick Start (One-Command Setup)
-Spin up the database, install dependencies, run migrations, and launch the development server:
+
+Spin up the database, install dependencies, run Prisma migrations, regenerate the Prisma client, and launch the development server:
 
 ```bash
 docker compose up -d && bun install && bun run gendb && bun run dev
 ```
 
-*Note for Windows/PowerShell environments without script execution permissions: use `bun.cmd` instead of `bun`.*
+> **Windows/PowerShell note:** If script execution permissions prevent using `bun`, use `bun.cmd` instead.
 
 The GraphQL playground will be available at:
-👉 **[http://localhost:4000/graphql](http://localhost:4000/graphql)**
+
+👉 **http://localhost:4000/graphql**
 
 ---
 
 ## NPM Scripts
 
-- `bun run dev`: Start the server with hot-reloading.
-- `bun run gendb`: Run Prisma database migrations and regenerate the client.
-- `bun run lint`: Run ESLint checks.
-- `bun run typecheck`: Run type safety validation via TypeScript compiler (`tsc --noEmit`).
-- `bun run test`: Run unit tests (validation logic).
-- `bun run test:integration`: Run integration tests against the live database container.
-- `bun run sanity`: Runs all code quality checks (lint -> typecheck -> unit tests).
+* `bun run dev`: Start the server with hot-reloading.
+* `bun run gendb`: Apply Prisma migrations and regenerate the Prisma client.
+* `bun run lint`: Run ESLint checks.
+* `bun run typecheck`: Run TypeScript type checking with `tsc --noEmit`.
+* `bun run test`: Run unit tests for validation and GraphQL resolver logic.
+* `bun run test:integration`: Run integration tests against the Dockerized PostgreSQL database.
+* `bun run sanity`: Run linting, type checking, and the complete test suite.
 
 ---
 
 ## Architecture & Tradeoffs
 
 ### 1. Cursor-Based Pagination
-For listing documents, the API implements a **Relay-compliant cursor-based pagination** pattern. 
-- **Why**: Traditional limit-offset pagination degrades in performance as the offset increases (the database must scan and discard all preceding rows). Furthermore, offset pagination is prone to duplicate or missing items if documents are inserted or deleted while a client is paginating.
-- **Tradeoff**: Cursor pagination does not support skipping directly to arbitrary page numbers (e.g., "Page 15"). We trade arbitrary jumps for query speed, database efficiency, and real-time pagination stability.
 
-### 2. Validation & Custom Error System
-Input validations are executed before any database query is launched (Phase 4).
-- Empty strings are rejected for core fields.
-- Slugs are validated with `/^[a-z0-9]+(?:-[a-z0-9]+)*$/` (lowercase alphanumeric and single hyphens, no leading/trailing hyphens).
-- The `take` parameter is restricted to `1..100` to prevent DDoS or memory exhaustion queries.
-- Errors are mapped to custom classes (`UserInputError`, `NotFoundError`, `ConflictError`) derived from `GraphQLError` to return accurate HTTP status codes (e.g., `400`, `404`, `409`) and standardized error extensions, avoiding raw `500 Internal Server Error` responses.
+The API uses cursor-based pagination for document listing, following a Relay-style connection structure.
 
-### 3. Schema-First Design
-The GraphQL API follows a **Schema-First** paradigm, importing the schema from `src/graphql/schema.graphql`.
-- **Why**: Defining the schema in SDL (Schema Definition Language) provides a clear, framework-agnostic contract between front-end and back-end developers. Resolvers are structured to mirror this schema.
-- **Tradeoff**: Hand-written SDL definitions can occasionally drift from TypeScript types. We mitigate this by using strict TypeScript interface definitions for resolvers and arguments.
+* **Why:** Cursor pagination avoids the increasing database work associated with large offset values and provides more stable pagination when records are inserted or deleted while a client is navigating through results.
+* **Implementation:** Prisma's `take` and cursor-based querying are used to fetch the requested page plus an additional record to determine whether another page exists.
+* **Tradeoff:** Cursor pagination does not provide direct navigation to arbitrary page numbers such as "Page 15." This trades random page access for more stable and efficient pagination.
+
+### 2. Validation & Custom Error Handling
+
+Input validation is performed before unnecessary database operations.
+
+* Empty titles and document contents are rejected.
+* Slugs must follow the format `/^[a-z0-9]+(?:-[a-z0-9]+)*$/`.
+* The `take` parameter is restricted to `1..100` to prevent excessively large queries.
+* Custom error classes (`UserInputError`, `NotFoundError`, and `ConflictError`) provide predictable GraphQL errors with meaningful error codes instead of exposing raw database exceptions.
+
+This keeps client-facing errors consistent and prevents malformed input from reaching the database unnecessarily.
+
+### 3. Schema-First GraphQL Design
+
+The GraphQL API follows a schema-first approach using the SDL definition in:
+
+```text
+src/graphql/schema.graphql
+```
+
+* **Why:** The GraphQL schema acts as a clear API contract between clients and the backend while keeping the API definition independent of the ORM implementation.
+* **Tradeoff:** Hand-written SDL can potentially drift from TypeScript resolver types. Strict TypeScript interfaces and tests are used to keep the resolver implementation aligned with the schema.
+
+### 4. Application-Level Validation
+
+Validation is intentionally handled at the resolver/application layer rather than relying entirely on database constraints.
+
+This allows the API to return specific GraphQL errors for invalid input, such as malformed slugs or empty document fields, before performing unnecessary database operations.
+
+---
+
+## Testing
+
+The project includes both unit and integration tests.
+
+### Unit Tests
+
+Resolver unit tests use mocked Prisma context objects to verify important application-level behaviors, including:
+
+* Creating collections with valid input
+* Rejecting duplicate collection slugs
+* Rejecting document creation when the target collection does not exist
+* Moving documents between collections
+* Rejecting moves to non-existent collections
+
+Validation utilities are also covered by unit tests.
+
+### Integration Tests
+
+Integration tests exercise the GraphQL API against a PostgreSQL database running in Docker, covering database-backed behavior such as collections, documents, search, filtering, and pagination.
+
+Run the complete local verification suite with:
+
+```bash
+bun run sanity
+```
+
+The same sanity checks are also executed automatically through GitHub Actions for pull requests.
 
 ---
 
 ## Future Extensions
 
-1. **Authentication & Authorization**: Implement JWT-based authentication and role-based permissions (e.g., viewer, editor, admin) on collections and documents.
-2. **Full-Text Search**: Integrate PostgreSQL native Full-Text Search (TSVector) or Elasticsearch for advanced fuzzy matching, ranking, and highlighting.
-3. **Soft Deletes**: Replace cascade hard deletes with soft deletes (e.g., setting a `deletedAt` field) for audit trail compliance.
-4. **S3 File Uploads**: Support document attachments stored on AWS S3 or compatible Object Storage, storing metadata (URLs, size, mimeType) in the database.
+The current implementation intentionally focuses on the requirements in the assignment. Possible future extensions include:
+
+1. **Authentication & Authorization:** Add JWT-based authentication and role-based permissions if the application requires multiple user access levels.
+2. **Full-Text Search:** Use PostgreSQL Full-Text Search or a dedicated search engine for ranking, fuzzy matching, and highlighting.
+3. **Soft Deletes:** Introduce a `deletedAt` field when auditability or document recovery becomes a requirement.
+4. **File Attachments:** Store document attachments in object storage such as Amazon S3 while keeping file metadata in PostgreSQL.
+5. **Observability:** Add structured logging, metrics, and tracing for production monitoring and debugging.
+
+---
+
+## Project Scope
+
+This implementation intentionally does **not** include authentication, RBAC, caching, GraphQL Federation, or deployment infrastructure, as these were explicitly out of scope for the assignment.
+
+The focus is on a clean, maintainable GraphQL API with strong validation, database modeling, testing, pagination, and clear separation between the GraphQL schema, resolver logic, and persistence layer.
