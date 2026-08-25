@@ -90,7 +90,7 @@ describe('Resolver Unit Tests', () => {
         },
       });
 
-      expect(
+      await expect(
         resolvers.Mutation.createDocument(
           {},
           {
@@ -114,15 +114,27 @@ describe('Resolver Unit Tests', () => {
         prisma: {
           document: {
             findUnique: async () => ({
-              id: 'document-1',
-              collectionId: 'old-collection',
-            }),
+  id: 'document-1',
+  title: 'Test Document',
+  content: 'Test content',
+  tags: [],
+  collectionId: 'old-collection',
+  isArchived: false,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+}),
             update: async (args: unknown) => {
               updateCalls.push(args);
               return {
-                id: 'document-1',
-                collectionId: 'new-collection',
-              };
+  id: 'document-1',
+  title: 'Test Document',
+  content: 'Test content',
+  tags: [],
+  collectionId: 'new-collection',
+  isArchived: false,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
             },
           },
           collection: {
@@ -141,10 +153,10 @@ describe('Resolver Unit Tests', () => {
         context
       );
 
-      expect(result).toEqual({
-        id: 'document-1',
-        collectionId: 'new-collection',
-      });
+      expect(result).toMatchObject({
+  id: 'document-1',
+  collectionId: 'new-collection',
+});
 
       expect(updateCalls).toEqual([
         {
@@ -159,9 +171,15 @@ describe('Resolver Unit Tests', () => {
         prisma: {
           document: {
             findUnique: async () => ({
-              id: 'document-1',
-              collectionId: 'old-collection',
-            }),
+  id: 'document-1',
+  title: 'Test Document',
+  content: 'Test content',
+  tags: [],
+  collectionId: 'old-collection',
+  isArchived: false,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+}),
           },
           collection: {
             findUnique: async () => null,
