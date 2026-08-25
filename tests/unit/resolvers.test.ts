@@ -22,15 +22,46 @@ const createMockContext = (overrides = {}) =>
     ...overrides,
   }) as never;
 
+const makeCollection = (
+  overrides: Partial<{
+    id: string;
+    name: string;
+    slug: string;
+  }> = {}
+) => ({
+  id: 'collection-1',
+  name: 'Work',
+  slug: 'work',
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  ...overrides,
+});
+
+const makeDocument = (
+  overrides: Partial<{
+    id: string;
+    title: string;
+    content: string;
+    tags: string[];
+    collectionId: string;
+    isArchived: boolean;
+  }> = {}
+) => ({
+  id: 'document-1',
+  title: 'Test Document',
+  content: 'Test content',
+  tags: [],
+  collectionId: 'old-collection',
+  isArchived: false,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  ...overrides,
+});
+
 describe('Resolver Unit Tests', () => {
   describe('Mutation.createCollection', () => {
     test('creates a collection with valid input', async () => {
-      const createdCollection = {
-        id: 'collection-1',
-        name: 'Work',
-        slug: 'work',
-      };
-
+      const createdCollection = makeCollection();
       const createCalls: unknown[] = [];
 
       const context = createMockContext({
@@ -51,7 +82,12 @@ describe('Resolver Unit Tests', () => {
         context
       );
 
-      expect(result).toEqual(createdCollection);
+      expect(result).toMatchObject({
+        id: 'collection-1',
+        name: 'Work',
+        slug: 'work',
+      });
+
       expect(createCalls).toEqual([
         { data: { name: 'Work', slug: 'work' } },
       ]);
@@ -61,11 +97,10 @@ describe('Resolver Unit Tests', () => {
       const context = createMockContext({
         prisma: {
           collection: {
-            findUnique: async () => ({
-              id: 'collection-1',
-              name: 'Existing',
-              slug: 'work',
-            }),
+            findUnique: async () =>
+              makeCollection({
+                name: 'Existing',
+              }),
           },
         },
       });
@@ -113,36 +148,21 @@ describe('Resolver Unit Tests', () => {
       const context = createMockContext({
         prisma: {
           document: {
-            findUnique: async () => ({
-  id: 'document-1',
-  title: 'Test Document',
-  content: 'Test content',
-  tags: [],
-  collectionId: 'old-collection',
-  isArchived: false,
-  createdAt: new Date(),
-  updatedAt: new Date(),
-}),
+            findUnique: async () => makeDocument(),
             update: async (args: unknown) => {
               updateCalls.push(args);
-              return {
-  id: 'document-1',
-  title: 'Test Document',
-  content: 'Test content',
-  tags: [],
-  collectionId: 'new-collection',
-  isArchived: false,
-  createdAt: new Date(),
-  updatedAt: new Date(),
-};
+              return makeDocument({
+                collectionId: 'new-collection',
+              });
             },
           },
           collection: {
-            findUnique: async () => ({
-              id: 'new-collection',
-              name: 'New Collection',
-              slug: 'new-collection',
-            }),
+            findUnique: async () =>
+              makeCollection({
+                id: 'new-collection',
+                name: 'New Collection',
+                slug: 'new-collection',
+              }),
           },
         },
       });
@@ -154,9 +174,9 @@ describe('Resolver Unit Tests', () => {
       );
 
       expect(result).toMatchObject({
-  id: 'document-1',
-  collectionId: 'new-collection',
-});
+        id: 'document-1',
+        collectionId: 'new-collection',
+      });
 
       expect(updateCalls).toEqual([
         {
@@ -170,16 +190,7 @@ describe('Resolver Unit Tests', () => {
       const context = createMockContext({
         prisma: {
           document: {
-            findUnique: async () => ({
-  id: 'document-1',
-  title: 'Test Document',
-  content: 'Test content',
-  tags: [],
-  collectionId: 'old-collection',
-  isArchived: false,
-  createdAt: new Date(),
-  updatedAt: new Date(),
-}),
+            findUnique: async () => makeDocument(),
           },
           collection: {
             findUnique: async () => null,
